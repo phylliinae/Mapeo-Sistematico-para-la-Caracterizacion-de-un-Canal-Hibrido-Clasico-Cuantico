@@ -13,11 +13,14 @@ from collections import defaultdict
 # Estos nombres son distintos a los utilizados para COMUNICACION
 # para evitar sobrescribir archivos anteriores.
 
+CARPETA = Path(__file__).resolve().parent
+GENERADOS = CARPETA.parent / "generados" / CARPETA.name
+GENERADOS.mkdir(parents=True, exist_ok=True)
 ARCHIVOS = {
-    "WOS": "RegistrosWOSMecanismos.xls",
-    "EBSCO": "RegistrosEBSCOMecanismos.csv",
-    "Scopus": "RegistrosScopusMecanismos.csv",
-    "IEEE Xplore": "RegistrosIEEExploreMecanismos.csv"
+    "WOS": CARPETA / "RegistrosWOSMecanismos.xls",
+    "EBSCO": CARPETA / "RegistrosEBSCOMecanismos.csv",
+    "Scopus": CARPETA / "RegistrosScopusMecanismos.csv",
+    "IEEE Xplore": CARPETA / "RegistrosIEEExploreMecanismos.csv",
 }
 
 
@@ -1970,9 +1973,7 @@ else:
 
 # NOMBRE DISTINTO AL DE COMUNICACIÓN
 
-SALIDA = (
-    "Comparacion_registros_mecanismos.xlsx"
-)
+SALIDA = GENERADOS / "Comparacion_registros_mecanismos.xlsx"
 
 
 print()
@@ -2131,6 +2132,7 @@ except PermissionError:
         "Cierra el archivo y vuelve a ejecutar "
         "el programa."
     )
+    raise
 
 
 # ============================================================

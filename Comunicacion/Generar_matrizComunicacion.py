@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -9,10 +10,13 @@ from openpyxl.utils import get_column_letter
 # CONFIGURACIÓN
 # =============================================================================
 
-ARCHIVO_ENTRADA = r"C:\Users\Camil\PycharmProjects\Papers\comparacion_registros_corregida.xlsx"
+CARPETA = Path(__file__).resolve().parent
+GENERADOS = CARPETA.parent / "generados" / CARPETA.name
+GENERADOS.mkdir(parents=True, exist_ok=True)
+ARCHIVO_ENTRADA = CARPETA / "Comparacion_registros_corregida_Comunicacion.xlsx"
+ARCHIVO_SALIDA = GENERADOS / "Plantilla_comunicacion.xlsx"
 HOJA_ENTRADA = "Comparacion"
 
-ARCHIVO_SALIDA = r"C:\Users\Camil\PycharmProjects\Papers\matriz_extraccion_comunicacion.xlsx"
 
 
 # =============================================================================

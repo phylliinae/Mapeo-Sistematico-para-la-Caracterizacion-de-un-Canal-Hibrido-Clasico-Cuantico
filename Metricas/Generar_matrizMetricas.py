@@ -1,5 +1,6 @@
 
 import os
+from pathlib import Path
 import pandas as pd
 import unicodedata
 
@@ -12,22 +13,11 @@ from openpyxl.utils import get_column_letter
 # CONFIGURACIÓN
 # =============================================================================
 
-CARPETA = (
-    r"C:\Users\Camil\PycharmProjects"
-    r"\Mapeo-Sistematico-para-la-Caracterizacion-de-un-Canal-Hibrido-Clasico-Cuantico"
-    r"\Metricas"
-)
-
-ARCHIVO_ENTRADA = os.path.join(
-    CARPETA,
-    "AnalisisRegistros.xlsx"
-)
-
-ARCHIVO_SALIDA = os.path.join(
-    CARPETA,
-    "Matriz_extraccion_metricas.xlsx"
-)
-
+CARPETA = Path(__file__).resolve().parent
+GENERADOS = CARPETA.parent / "generados" / CARPETA.name
+GENERADOS.mkdir(parents=True, exist_ok=True)
+ARCHIVO_ENTRADA = CARPETA / "AnalisisRegistrosMetricas.xlsx"
+ARCHIVO_SALIDA = GENERADOS / "Plantilla_metricas.xlsx"
 HOJA_ENTRADA = 0  # Primera hoja del archivo
 HOJA_SALIDA = "Extraccion"
 

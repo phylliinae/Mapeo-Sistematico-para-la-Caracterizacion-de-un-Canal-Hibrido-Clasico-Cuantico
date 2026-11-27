@@ -6,10 +6,12 @@ import pandas as pd
 # CONFIGURACIÓN
 # ============================================================
 
-CARPETA = Path(r"C:\Users\Camil\PycharmProjects\Papers")
+CARPETA = Path(__file__).resolve().parent
+GENERADOS = CARPETA.parent / "generados" / CARPETA.name
+GENERADOS.mkdir(parents=True, exist_ok=True)
 
-ARCHIVO_ENTRADA = CARPETA / "matriz_extraccion_herramientas.xlsx"
-ARCHIVO_SALIDA = CARPETA / "matriz_herramientas_identificadas.xlsx"
+ARCHIVO_ENTRADA = CARPETA / "Matriz_extraccion_herramientas.xlsx"
+ARCHIVO_SALIDA = GENERADOS / "Seleccion_herramientas.xlsx"
 
 COLUMNA_FILTRO = "Herramienta/Librería identificada"
 

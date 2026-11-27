@@ -9,11 +9,14 @@ from collections import defaultdict
 # 1. ARCHIVOS
 # ============================================================
 
+CARPETA = Path(__file__).resolve().parent
+GENERADOS = CARPETA.parent / "generados" / CARPETA.name
+GENERADOS.mkdir(parents=True, exist_ok=True)
 ARCHIVOS = {
-    "WOS": "RegistrosWos.xls",
-    "EBSCO": "RegistrosEBSCO.csv",
-    "Scopus": "RegistrosScopus.csv",
-    "IEEE Xplore": "RegistrosIEEExplore.csv"
+    "WOS": CARPETA / "RegistrosWOSHerramientas.xls",
+    "EBSCO": CARPETA / "RegistrosEBSCO-Metadata-10_07_2026Herramientas.csv",
+    "Scopus": CARPETA / "RegistrosScopusHerramientas.csv",
+    "IEEE Xplore": CARPETA / "RegistrosIEEExploreHerramientas.csv",
 }
 
 
@@ -1319,9 +1322,7 @@ else:
 # 28. EXPORTAR A EXCEL
 # ============================================================
 
-SALIDA = (
-    "comparacion_registros_corregida.xlsx"
-)
+SALIDA = GENERADOS / "Comparacion_registros_corregida_Herramientas.xlsx"
 
 
 print()
@@ -1408,6 +1409,7 @@ except PermissionError:
         "Cierra el archivo y vuelve a ejecutar "
         "el programa."
     )
+    raise
 
 
 # ============================================================

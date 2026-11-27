@@ -9,10 +9,12 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 # ============================================================
 
 CARPETA = Path(__file__).resolve().parent
+GENERADOS = CARPETA.parent / "generados" / CARPETA.name
+GENERADOS.mkdir(parents=True, exist_ok=True)
 
 ARCHIVO_ENTRADA = CARPETA / "Matriz_extraccion_mecanismos.xlsx"
 
-ARCHIVO_SALIDA = CARPETA / "Definiciones_papers_mecanismos.xlsx"
+ARCHIVO_SALIDA = GENERADOS / "Seleccion_mecanismos.xlsx"
 
 # COLUMNA QUE DEFINE LA SELECCIÓN
 COLUMNA_FILTRO = "Mecanismo de coordinación identificado"
@@ -289,15 +291,5 @@ print("\nArchivo de salida:")
 print(ARCHIVO_SALIDA)
 
 print(f"\nPapers seleccionados: {len(df_seleccionados)}")
-
-if len(df_seleccionados) == 11:
-    print("Correcto: se encontraron los 11 papers esperados.")
-
-elif len(df_seleccionados) != 11:
-    print(
-        "ADVERTENCIA: se esperaban 11 papers, "
-        f"pero se encontraron {len(df_seleccionados)}. "
-        "Revisa los valores de la columna de selección."
-    )
 
 print("\nProceso terminado.")

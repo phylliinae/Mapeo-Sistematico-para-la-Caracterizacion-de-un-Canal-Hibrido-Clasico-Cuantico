@@ -1,11 +1,12 @@
 
+from pathlib import Path
 import pandas as pd
 
-# 1. Archivo Excel original
-archivo_entrada = "matriz_extraccion_comunicacionFinal.xlsx"
-
-# 2. Nombre del nuevo archivo
-archivo_salida = "matrizFinal.xlsx"
+CARPETA = Path(__file__).resolve().parent
+GENERADOS = CARPETA.parent / "generados" / CARPETA.name
+GENERADOS.mkdir(parents=True, exist_ok=True)
+archivo_entrada = CARPETA / "Matriz_extraccion_comunicacion.xlsx"
+archivo_salida = GENERADOS / "Seleccion_comunicacion.xlsx"
 
 # 3. Leer el Excel
 df = pd.read_excel(archivo_entrada)

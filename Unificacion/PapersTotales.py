@@ -1,283 +1,75 @@
-
-import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 import re
 import unicodedata
+
 import pandas as pd
-from collections import defaultdict
-from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 
-# ============================================================
-# CONFIGURACIÓN
-# ============================================================
+RESULTADOS = Path(__file__).resolve().parents[1] / "resultados"
+SALIDA = RESULTADOS / "consolidado_registros_y_duplicados.xlsx"
 
-CARPETA_BASE = (
-    r"C:\Users\Camil\PycharmProjects"
-    r"\Mapeo-Sistematico-para-la-Caracterizacion-de-un-Canal-Hibrido-Clasico-Cuantico"
-)
-
-ARCHIVO_SALIDA = os.path.join(
-    CARPETA_BASE,
-    "consolidado_registros_y_duplicados.xlsx"
-)
-
-ARCHIVOS = [
-    {
-        "ruta": os.path.join(
-            CARPETA_BASE,
-            "Mecanismos",
-            "Definiciones_papers_mecanismos.xlsx"
-        ),
-        "dimension": "Mecanismos",
-        "hoja": "Papers seleccionados",
-    },
-    {
-        "ruta": os.path.join(
-            CARPETA_BASE,
-            "Metricas",
-            "Matriz_extraccion_metricas.xlsx"
-        ),
-        "dimension": "Métricas",
-        "hoja": "Extraccion",
-    },
-    {
-        "ruta": os.path.join(
-            CARPETA_BASE,
-            "Comunicacion",
-            "MatrizFinal.xlsx"
-        ),
-        "dimension": "Comunicación",
-        "hoja": "Sheet1",
-    },
-    {
-        "ruta": os.path.join(
-            CARPETA_BASE,
-            "Herramientas",
-            "matriz_herramientas_identificadas.xlsx"
-        ),
-        "dimension": "Herramientas",
-        "hoja": "Sheet1",
-    },
-]
+# Referencias de cada estudio en las tablas 15–18 del manuscrito.
+MATRICES = {
+    "Mecanismos": ("mecanismos.xlsx", {17, 18, 19, 20, 26, 27, 28}),
+    "Métricas": ("metricas.xlsx", {18, 26, 28, *range(29, 43)}),
+    "Herramientas": ("herramientas.xlsx", set(range(43, 60))),
+    "Comunicación": ("comunicacion.xlsx", {21, 22, 23, 24, 25, 46, *range(60, 66)}),
+}
 
 
-# ============================================================
-# FUNCIONES AUXILIARES
-# ============================================================
-
-def normalizar(texto):
-    """Normaliza títulos para detectar diferencias de formato."""
-    if pd.isna(texto):
-        return ""
-
-    texto = str(texto).strip().lower()
-
-    texto = unicodedata.normalize("NFKD", texto)
-    texto = "".join(
-        caracter for caracter in texto
-        if not unicodedata.combining(caracter)
-    )
-
-    # Ignora diferencias de puntuación y espacios
-    texto = re.sub(r"[^a-z0-9]+", " ", texto)
-    return re.sub(r"\s+", " ", texto).strip()
+def normalizar(titulo):
+    texto = unicodedata.normalize("NFKD", titulo.casefold())
+    return re.sub(r"[^a-z0-9]", "", texto)
 
 
-def buscar_columna(df, posibles_nombres):
-    """Encuentra una columna aunque cambie su formato o acentuación."""
-    columnas_normalizadas = {
-        normalizar(columna): columna
-        for columna in df.columns
-    }
+def leer_matrices():
+    tablas = []
+    for dimension, (nombre, esperadas) in MATRICES.items():
+        tabla = pd.read_excel(RESULTADOS / nombre, sheet_name="Extraccion", keep_default_na=False)
+        if len(tabla) != len(esperadas) or set(tabla["Referencia"]) != esperadas:
+            raise ValueError(f"{nombre}: las referencias difieren del apéndice.")
+        if not tabla["Título"].map(normalizar).all():
+            raise ValueError(f"{nombre}: hay títulos vacíos.")
+        tabla["Dimensión"] = dimension
+        tabla["Archivo de origen"] = nombre
+        tablas.append(tabla)
 
-    for nombre in posibles_nombres:
-        clave = normalizar(nombre)
-        if clave in columnas_normalizadas:
-            return columnas_normalizadas[clave]
-
-    return None
-
-
-def limpiar_valor(valor):
-    """Convierte valores vacíos en celdas vacías."""
-    if pd.isna(valor):
-        return ""
-
-    valor = str(valor).strip()
-
-    if valor.lower() in {"nan", "none", "nat"}:
-        return ""
-
-    return valor
+    columnas = ["Referencia", "Título", "DOI", "Fuente del DOI", "Dimensión", "Archivo de origen"]
+    return pd.concat(tablas, ignore_index=True)[columnas]
 
 
-# ============================================================
-# LECTURA DE LOS ARCHIVOS
-# ============================================================
+def identificar_coincidencias(registros):
+    titulos = registros["Título"].map(normalizar)
+    doi = registros["DOI"].str.strip().str.lower()
+    for clave in (titulos, doi):
+        asignaciones = registros[clave.ne("")].groupby(clave)["Referencia"].nunique()
+        if asignaciones.gt(1).any():
+            raise ValueError("Un mismo título o DOI está asignado a distintas referencias.")
 
-registros = []
-
-for archivo in ARCHIVOS:
-    ruta = archivo["ruta"]
-    dimension = archivo["dimension"]
-    hoja = archivo["hoja"]
-
-    if not os.path.exists(ruta):
-        raise FileNotFoundError(
-            f"No se encontró el archivo:\n{ruta}"
-        )
-
-    df = pd.read_excel(ruta, sheet_name=hoja)
-
-    columna_id = buscar_columna(
-        df, ["ID grupo", "ID", "Grupo ID"]
-    )
-
-    columna_titulo = buscar_columna(
-        df, ["Título", "Titulo", "Title", "Paper"]
-    )
-
-    columna_doi = buscar_columna(
-        df, ["DOI", "Digital Object Identifier"]
-    )
-
-    if columna_titulo is None:
-        raise ValueError(
-            f"No se encontró la columna del título en:\n{ruta}"
-        )
-
-    for _, fila in df.iterrows():
-        titulo = limpiar_valor(fila[columna_titulo])
-
-        # Omite únicamente filas sin título
-        if not titulo:
+    duplicados = []
+    for referencia, grupo in registros.groupby("Referencia"):
+        if len(grupo) == 1:
             continue
-
-        id_grupo = (
-            limpiar_valor(fila[columna_id])
-            if columna_id is not None else ""
-        )
-
-        doi = (
-            limpiar_valor(fila[columna_doi])
-            if columna_doi is not None else ""
-        )
-
-        registros.append({
-            "ID grupo": id_grupo,
-            "Título": titulo,
-            "DOI": doi,
-            "Dimensión": dimension,
-            "Archivo de origen": os.path.basename(ruta),
-            "Ruta de origen": ruta,
-            "Clave de título": normalizar(titulo),
-        })
-
-
-# ============================================================
-# HOJA 1: CONSERVAR TODOS LOS REGISTROS
-# ============================================================
-
-df_registros = pd.DataFrame(registros)
-
-# Conserva las filas originales, incluso si hay títulos repetidos.
-df_registros = df_registros[
-    [
-        "ID grupo",
-        "Título",
-        "DOI",
-        "Dimensión",
-        "Archivo de origen",
-    ]
-]
-
-
-# ============================================================
-# HOJA 2: IDENTIFICAR DUPLICADOS ENTRE ARCHIVOS
-# ============================================================
-
-grupos = defaultdict(list)
-
-for registro in registros:
-    clave = registro["Clave de título"]
-
-    if clave:
-        grupos[clave].append(registro)
-
-duplicados = []
-
-for clave, coincidencias in grupos.items():
-
-    # Un duplicado requiere aparecer en más de un archivo.
-    archivos_distintos = {
-        registro["Ruta de origen"]
-        for registro in coincidencias
-    }
-
-    if len(archivos_distintos) > 1:
-
-        titulos = list(dict.fromkeys(
-            registro["Título"]
-            for registro in coincidencias
-        ))
-
-        dimensiones = list(dict.fromkeys(
-            registro["Dimensión"]
-            for registro in coincidencias
-        ))
-
-        archivos_origen = list(dict.fromkeys(
-            registro["Archivo de origen"]
-            for registro in coincidencias
-        ))
-
+        if titulos.loc[grupo.index].nunique() != 1 or len(set(doi.loc[grupo.index]) - {""}) > 1:
+            raise ValueError(f"Identidad bibliográfica contradictoria en la referencia {referencia}.")
         duplicados.append({
-            "Título": titulos[0],
-            "Variantes del título": " | ".join(titulos),
-            "Cantidad de apariciones": len(coincidencias),
-            "Cantidad de archivos": len(archivos_distintos),
-            "Dimensiones donde aparece": " | ".join(dimensiones),
-            "Archivos donde se repite": " | ".join(archivos_origen),
+            "Referencia": referencia,
+            "Título": grupo["Título"].iloc[0],
+            "Variantes del título": " | ".join(grupo["Título"].unique()),
+            "Cantidad de apariciones": len(grupo),
+            "Dimensiones donde aparece": " | ".join(grupo["Dimensión"]),
+            "Archivos donde se repite": " | ".join(grupo["Archivo de origen"]),
         })
-
-df_duplicados = pd.DataFrame(
-    duplicados,
-    columns=[
-        "Título",
-        "Variantes del título",
-        "Cantidad de apariciones",
-        "Cantidad de archivos",
-        "Dimensiones donde aparece",
-        "Archivos donde se repite",
-    ]
-)
-
-if not df_duplicados.empty:
-    df_duplicados = df_duplicados.sort_values(
-        by="Título",
-        key=lambda columna: columna.str.lower()
-    )
+    return pd.DataFrame(duplicados)
 
 
-# ============================================================
-# EXPORTAR A EXCEL
-# ============================================================
-
-with pd.ExcelWriter(ARCHIVO_SALIDA, engine="openpyxl") as writer:
-
-    df_registros.to_excel(
-        writer,
-        sheet_name="Registros",
-        index=False
-    )
-
-    df_duplicados.to_excel(
-        writer,
-        sheet_name="Duplicados",
-        index=False
-    )
+def escribir_libro(writer, registros, duplicados):
+    registros.to_excel(writer, sheet_name="Registros", index=False)
+    duplicados.to_excel(writer, sheet_name="Duplicados", index=False)
 
     # Dar formato a ambas hojas
     for nombre_hoja in ["Registros", "Duplicados"]:
@@ -367,27 +159,21 @@ with pd.ExcelWriter(ARCHIVO_SALIDA, engine="openpyxl") as writer:
             ws.add_table(tabla)
 
 
-# ============================================================
-# RESUMEN
-# ============================================================
+def main():
+    registros = leer_matrices()
+    duplicados = identificar_coincidencias(registros)
+    # Reemplazar el consolidado solo después de cerrar el nuevo libro completo.
+    with NamedTemporaryFile(dir=RESULTADOS, suffix=".xlsx", delete=False) as archivo:
+        temporal = Path(archivo.name)
+    try:
+        with pd.ExcelWriter(temporal, engine="openpyxl") as writer:
+            escribir_libro(writer, registros, duplicados)
+        temporal.replace(SALIDA)
+    finally:
+        temporal.unlink(missing_ok=True)
+    print(f"{SALIDA.name}: {len(registros)} registros, "
+          f"{registros['Referencia'].nunique()} estudios y {len(duplicados)} coincidencias.")
 
-print("Archivo generado correctamente.")
-print(f"Ubicación: {ARCHIVO_SALIDA}")
-print(f"Registros conservados: {len(df_registros)}")
-print(f"Artículos con duplicados entre archivos: {len(df_duplicados)}")
 
-print("\nRegistros por dimensión:")
-print(df_registros["Dimensión"].value_counts().to_string())
-
-print("\nDuplicados encontrados:")
-if df_duplicados.empty:
-    print("No se encontraron títulos repetidos entre archivos.")
-else:
-    print(df_duplicados[
-        [
-            "Título",
-            "Dimensiones donde aparece",
-            "Archivos donde se repite",
-        ]
-    ].to_string(index=False))
-
+if __name__ == "__main__":
+    main()
